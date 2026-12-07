@@ -314,6 +314,58 @@ details summary{cursor:pointer;font-size:14px;color:var(--mu);padding:8px 0}
 .duelrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
 .duelrow .dice3d{margin:10px 0;gap:12px}
 @media(min-width:760px){.board{height:60vh}}
+
+/* ===== Bản máy tính: bố cục ngang ===== */
+@media(min-width:1024px){
+  .home{max-width:1180px;padding:26px 32px 50px}
+  .home .title.sm{font-size:44px;margin-bottom:10px}
+  /* Trang đầu: 2 cột */
+  .home.hw{display:grid;grid-template-columns:1.15fr 1fr;gap:56px;align-items:center;min-height:100vh;padding-top:30px}
+  .hw .hl{display:flex;flex-direction:column;align-items:center}
+  .hw .collage{gap:10px;margin:0 0 18px;width:100%}
+  .hw .cl{width:15%;max-width:96px}
+  .hw .title{font-size:92px}
+  .hw .sub{font-size:16px}
+  .hw .tag{font-size:17px;max-width:560px}
+  .hw .hr .card{padding:22px 24px}
+  /* Màn 2 cột: phòng chờ, solo */
+  .t2{display:grid;grid-template-columns:400px 1fr;gap:28px;align-items:start}
+  .t2l{position:sticky;top:16px}
+  .t2r .card{padding:18px 20px}
+  /* Chọn nhân vật: hiện cả lưới, không cần lướt */
+  .cwrap{margin:8px 0 0}
+  .cscroll{display:grid;grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));gap:16px;overflow:visible;padding:8px 2px 4px}
+  .t2r .cscroll{--cols:3}
+  .bslot,.bslot:first-child,.bslot:last-child{flex:none;max-width:none;margin:0;padding:0}
+  .cnav{display:none}
+  .bcard{transition:transform .25s}
+  .bcard:hover:not(:disabled){transform:translateY(-6px)}
+  .bname{padding:0 10px 14px}
+  .bname b{font-size:30px}
+  .lsw .bname b{font-size:22px}.lsw .bname small{font-size:11px}
+  .lsw .card{padding:16px 20px}
+  .lsw>.btn{max-width:420px;margin-left:auto;margin-right:auto}
+  .bcta{font-size:12px}
+  .sheet{max-width:760px}
+  /* Màn chơi: 3 cột */
+  .game.gw{max-width:none;padding:8px 18px 12px}
+  .gl{display:grid;grid-template-columns:minmax(300px,24vw) 1fr minmax(290px,22vw);gap:16px;align-items:start;margin-top:6px}
+  .gL,.gR{position:sticky;top:8px;max-height:calc(100vh - 66px);overflow-y:auto;scrollbar-width:thin;padding-right:4px}
+  .gL>:first-child,.gR>:first-child{margin-top:0}
+  .gM{min-width:0}.gM .floors{margin-top:0}
+  .gw .board{height:calc(100vh - 150px);max-height:none;min-height:420px}
+  .gw .btns{grid-template-columns:1fr}
+  .gw .grid{zoom:1.3}
+  .gw .players{grid-template-columns:1fr;margin-top:0}
+  .gw .logbox{max-height:none}
+  /* Thẻ sự kiện có ảnh: ảnh trái, chữ phải */
+  .pmodal .mbox{max-width:560px}
+  .pmodal .mbox.hasimg{max-width:900px;display:grid;grid-template-columns:330px 1fr;column-gap:26px;align-content:start}
+  .mbox.hasimg>*{grid-column:2}
+  .mbox.hasimg>.pimg{grid-column:1;grid-row:1/span 9;margin:0;align-self:start}
+  .mbox.hasimg .big{width:100%}
+  .pmodal .mbox p.tw{font-size:16.5px;line-height:1.7}
+}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -1522,11 +1574,12 @@ function homeHTML() {
   const last = (() => { try { return JSON.parse(localStorage.getItem('bthma_lastjoin')); } catch (e) { return null; } })();
   const urlRoom = new URLSearchParams(location.search).get('room') || '';
   const nm = localStorage.getItem('bthma_name') || '';
-  return `<div class="home">
-  <div class="topright">${soundBtn()}</div>
+  const W = isWide();
+  return `<div class="home ${W ? 'hw' : ''}">
+  <div class="topright">${soundBtn()}</div>${W ? '<div class="hl">' : ''}
   <div class="collage">${CHARS.map(c => pic(c.id + '0', 'cl')).join('')}</div>
   <h1 class="title">Biệt Thự<br>Ma Ám</h1><div class="sub">KẺ PHẢN BỘI</div>
-  <p class="tag">Đà Lạt, một đêm mưa. Biệt thự của ông Hội đồng bỏ hoang từ năm 1954. Các bạn bước vào... và một người trong nhóm sẽ không bước ra cùng các bạn.</p>
+  <p class="tag">Đà Lạt, một đêm mưa. Biệt thự của ông Hội đồng bỏ hoang từ năm 1954. Các bạn bước vào... và một người trong nhóm sẽ không bước ra cùng các bạn.</p>${W ? '</div><div class="hr">' : ''}
   <div class="card">
     <label>Tên của bạn</label><input id="name" maxlength="16" placeholder="VD: Tín" value="${esc(nm)}">
     <div class="sect">🌐 Chơi online, mỗi người 1 máy</div>
@@ -1540,7 +1593,7 @@ function homeHTML() {
   </div>
   <button class="btn ghost" data-a="rules">📜 Luật chơi</button>
   <p class="fine">🎧 Nên đeo tai nghe. Lối chơi lấy cảm hứng từ thể loại board game "nhà ma, kẻ phản bội"; nhân vật, phòng, thẻ bài và 36 kịch bản đều là nội dung viết mới.</p>
-  </div>`;
+  ${W ? '</div>' : ''}</div>`;
 }
 function charPicker(sel, taken, attr) {
   ui.cIdx = ui.cIdx || {};
@@ -1589,7 +1642,7 @@ function charSheetHTML() {
 function localSetupHTML() {
   const L = ui.localNames;
   const taken = L.map(x => x.char).filter(Boolean);
-  return `<div class="home"><h2 class="title sm">Chơi chung 1 máy</h2>
+  return `<div class="home ${isWide() ? 'lsw' : ''}"><h2 class="title sm">Chơi chung 1 máy</h2>
   ${L.map((x, i) => `<div class="card"><div class="row"><input data-ln="${i}" maxlength="16" value="${esc(x.name)}" placeholder="Tên người chơi ${i + 1}"><button class="btn ghost sm" data-a="lrm" data-i="${i}">✕</button></div>
     <div class="small" style="margin-top:8px">${x.char ? `Đã chọn: <b>${esc(CH[x.char].name)}</b>, ${esc(CH[x.char].traits[x.trait].title)}` : 'Chạm vào một nhân vật để chọn'}</div>${charPicker(x, taken, 'data-lc' + i)}</div>`).join('')}
   ${L.length < 6 ? '<button class="btn alt" data-a="ladd">+ Thêm người chơi</button>' : ''}
@@ -1599,13 +1652,15 @@ function localSetupHTML() {
 }
 function soloSetupHTML() {
   const o = ui.solo;
-  return `<div class="home"><h2 class="title sm">Chơi solo</h2>
+  const W = isWide();
+  return `<div class="home ${W ? 'tw2' : ''}"><h2 class="title sm">Chơi solo</h2>${W ? '<div class="t2"><div class="t2l">' : ''}
   <div class="card"><div class="sect">Số bạn đồng hành do máy điều khiển</div>
     <div class="row">${[2, 3, 4, 5].map(n => `<button class="btn ${o.bots === n ? '' : 'ghost'}" data-a="sbots" data-n="${n}">${n}</button>`).join('')}</div>
     <p class="small">Máy sẽ cùng bạn khám phá biệt thự. Khi ngôi nhà thức giấc, kẻ phản bội có thể là một người máy, hoặc chính bạn.</p></div>
+  ${W ? `<button class="btn" data-a="sstart">Bước vào biệt thự</button><button class="btn ghost" data-a="home">← Quay lại</button></div><div class="t2r">` : ''}
   <div class="card"><div class="sect">Nhân vật của bạn</div>${charPicker(o.char ? o : null, [], 'data-solo')}</div>
-  <button class="btn" data-a="sstart">Bước vào biệt thự</button>
-  <button class="btn ghost" data-a="home">← Quay lại</button></div>`;
+  ${W ? '</div></div>' : `<button class="btn" data-a="sstart">Bước vào biệt thự</button>
+  <button class="btn ghost" data-a="home">← Quay lại</button>`}</div>`;
 }
 function lobbyHTML() {
   const isHost = ui.mode === 'host';
@@ -1613,7 +1668,9 @@ function lobbyHTML() {
   const taken = S.players.map(p => p.char).filter(Boolean);
   const link = location.protocol.startsWith('http') ? location.href.split('?')[0] + '?room=' + ui.code : '';
   const online = new Set(S.online || []);
-  return `<div class="home"><div class="topright">${soundBtn()}</div><h2 class="title sm">Phòng chờ</h2>
+  const W = isWide();
+  const pickC = meP ? `<div class="card"><div class="sect">Chọn nhân vật và bộ chỉ số</div>${charPicker(meP, taken, 'data-pick')}</div>` : '<div class="card">Bạn đang xem với tư cách khán giả.</div>';
+  return `<div class="home ${W ? 'tw2' : ''}"><div class="topright">${soundBtn()}</div><h2 class="title sm">Phòng chờ</h2>${W ? '<div class="t2"><div class="t2l">' : ''}
   <div class="card center">
     <div class="small">Mã phòng</div><div class="code">${esc(ui.code.toUpperCase())}</div>
     ${link ? `<button class="btn ghost sm" data-a="copylink" data-link="${esc(link)}">📋 Sao chép link mời</button>` : '<div class="small">Gửi mã này cho bạn bè, họ mở cùng trang game rồi nhập mã.</div>'}
@@ -1623,11 +1680,11 @@ function lobbyHTML() {
   ${S.players.map(p => `<div class="prow">${p.char ? ppic(p, 'lpic') : '<span class="dot" style="background:#555"></span>'}<b>${esc(p.name)}</b>${p.id === S.host ? ' 👑' : ''}${p.id === myCid ? ' (bạn)' : ''} <span class="small">· ${p.char ? esc(CH[p.char].name) + ', ' + esc(CH[p.char].traits[p.trait || 0].title) : 'đang chọn...'}</span> ${online.has(p.id) ? '' : '<span class="off">(mất kết nối)</span>'}
    ${isHost && p.id !== S.host ? `<button class="btn ghost sm r" data-a="kick" data-id="${esc(p.id)}">Mời ra</button>` : ''}</div>`).join('')}
   </div>
-  ${meP ? `<div class="card"><div class="sect">Chọn nhân vật và bộ chỉ số</div>${charPicker(meP, taken, 'data-pick')}</div>` : '<div class="card">Bạn đang xem với tư cách khán giả.</div>'}
+  ${W ? '' : pickC}
   ${isHost ? `<button class="btn" data-a="start">Bắt đầu (${S.players.length} người)</button>` : '<div class="center small">Chờ chủ phòng bắt đầu...</div>'}
   <button class="btn ghost" data-a="rules">📜 Luật chơi</button>
   <button class="btn ghost" data-a="leave">← Rời phòng</button>
-  </div>`;
+  ${W ? `</div><div class="t2r">${pickC}</div></div>` : ''}</div>`;
 }
 function selUnit() {
   const c = cur(S);
@@ -1713,6 +1770,7 @@ function gameHTML() {
   let out = `<div class="top"><div class="logo-s">🏚️ Biệt Thự Ma Ám${!isLoc() ? ` <span class="small">· Phòng ${esc(ui.code.toUpperCase())}</span>` : ui.mode === 'solo' ? ' <span class="small">· Solo</span>' : ''}</div>
     <div>${soundBtn()}<button class="btn ghost sm" data-a="rules">📜</button><button class="btn ghost sm" data-a="leave">✕</button></div></div>`;
   if (ui.net) out += `<div class="warn">${esc(ui.net)}</div>`;
+  const i1 = out.length;
   out += `<div class="turnbar" style="--c:${CH[c.char].color}">${ppic(c, 'tbpic')}${S.phase === 'over' ? '🏁 Ván đã kết thúc' : (can && ui.mode !== 'local' ? '⭐ LƯỢT CỦA BẠN' : `Lượt của <b>${esc(c.name)}</b>${c.bot ? ' 🤖' : ''}`)} · ${esc(CH[c.char].name)} ${c.side === 'traitor' ? '😈' : ''}
     <span class="r omc">☾ ${S.omenCount}</span></div>`;
   if (h) {
@@ -1726,12 +1784,14 @@ function gameHTML() {
       ${ui.mode === 'local' ? `<button class="btn ghost sm" data-a="secret">${ui.showSecret ? 'Ẩn nhiệm vụ bí mật' : '😈 Nhiệm vụ bí mật (chỉ kẻ phản bội xem)'}</button>` : ''}
     </div>`;
   }
+  const i2 = out.length;
   out += `<div class="floors">${['U', 'G', 'B'].map(k => {
     const n = S.players.filter(p => p.alive && p.f === k).length;
     return `<button class="ftab ${k === f ? 'on' : ''}" data-floor="${k}">${FL[k]}${n ? ` <span class="cnt">${n}</span>` : ''}</button>`;
   }).join('')}<button class="ftab vt" data-a="v3d">${ui.v3d ? '2D' : '3D'}</button></div>`;
   out += `<div class="boardwrap"><div id="board" class="board ${ui.v3d ? 'b3d' : ''}">${boardHTML(f)}</div><div class="fog"></div></div>`;
   out += `<div class="legend"><span style="color:${SYM.E.c}">✦ Sự kiện</span><span style="color:${SYM.I.c}">◆ Vật phẩm</span><span style="color:${SYM.O.c}">☾ Điềm báo</span><span>⇅ Cầu thang</span></div>`;
+  const i3 = out.length;
   if (S.phase === 'playing' && can) {
     out += `<div class="panel">`;
     if (S.haunt && c.id === S.haunt.traitor && S.monsters.length) {
@@ -1755,6 +1815,7 @@ function gameHTML() {
   } else {
     out += `<div class="panel center"><h3 class="title sm">${S.winner === 'hero' ? '🛡️ Phe người sống thắng!' : '😈 Kẻ phản bội thắng!'}</h3>${ui.mode !== 'client' ? '<button class="btn" data-a="again">Chơi ván mới (cùng nhóm)</button>' : '<div class="small">Chờ chủ phòng mở ván mới.</div>'}</div>`;
   }
+  const i4 = out.length;
   out += `<div class="players">${S.order.map(id => {
     const p = P(S, id), t = TR(p);
     const off = !isLoc() && !(S.online || []).includes(p.id);
@@ -1767,6 +1828,7 @@ function gameHTML() {
   }).join('')}</div>`;
   if (!isLoc()) out += `<div class="chatbox"><input id="chatin" maxlength="140" placeholder="Nhắn cả phòng..."><button class="btn sm" data-a="chat">Gửi</button></div>`;
   out += `<div class="logbox"><div class="sect">Nhật ký</div>${S.log.slice().reverse().slice(0, ui.logOpen ? 80 : 8).map(l => `<div>${esc(l)}</div>`).join('')}<button class="btn ghost sm" data-a="logmore">${ui.logOpen ? 'Thu gọn' : 'Xem thêm'}</button></div>`;
+  if (isWide()) return `<div class="game gw">${out.slice(0, i1)}<div class="gl"><aside class="gL">${out.slice(i1, i2)}${out.slice(i3, i4)}</aside><main class="gM">${out.slice(i2, i3)}</main><aside class="gR">${out.slice(i4)}</aside></div></div>`;
   return `<div class="game">${out}</div>`;
 }
 function popupHTML() {
@@ -1955,7 +2017,7 @@ function updatePopup() {
   if (!p) { if (POP.seq) { POP.seq = 0; POP.p = null; twStop(); host.innerHTML = ''; } return; }
   if (p.seq === POP.seq) return;
   POP.seq = p.seq; POP.p = p; POP.rolling = false; twStop();
-  host.innerHTML = `<div class="modal pmodal"><div class="mbox k-${p.kind}">
+  host.innerHTML = `<div class="modal pmodal"><div class="mbox k-${p.kind} ${p.img && SPR[p.img] ? 'hasimg' : ''}">
     <h3>${esc(p.title)}</h3>${p.img && SPR[p.img] ? `<div class="pimg">${pic(p.img, 'big')}</div>` : ''}
     <p class="tw" id="pw-body"></p><div id="pw-act"></div><div id="pw-dice"></div>
     <p class="after tw" id="pw-after" style="display:none"></p><div id="pw-foot"></div>
@@ -2062,6 +2124,8 @@ document.addEventListener('click', e => {
   if (POP.tw && !e.target.closest('button')) { twFinish(); voiceStop(); e.stopPropagation(); }
 }, true);
 
+function isWide() { return window.matchMedia('(min-width: 1024px)').matches; }
+try { window.matchMedia('(min-width: 1024px)').addEventListener('change', () => { ui.lastTurnKey = null; render(); }); } catch (e) {}
 render();
 
 </script>
