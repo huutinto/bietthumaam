@@ -310,7 +310,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mu);padding:8px 0}
 .tapdice{text-align:center;font-weight:700;color:#ffd7a8;margin:6px 0;cursor:pointer;animation:tapp 1.2s ease-in-out infinite}
 @keyframes tapp{50%{opacity:.55;transform:scale(1.05)}}
 .dtot{font-size:15px;font-weight:700;min-width:44px}
-.dtot.big{text-align:center;font-size:18px;min-height:24px}
+.dtot.dbig{text-align:center;font-size:18px;min-height:24px}
 .duelrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
 .duelrow .dice3d{margin:10px 0;gap:12px}
 @media(min-width:760px){.board{height:60vh}}
@@ -366,6 +366,8 @@ details summary{cursor:pointer;font-size:14px;color:var(--mu);padding:8px 0}
   .mbox.hasimg .big{width:100%}
   .pmodal .mbox p.tw{font-size:16.5px;line-height:1.7}
 }
+.dsel{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle}.dsel .btn{margin:0;padding:4px 10px;font-size:12.5px}
+.botrow{border-style:dashed}.bname2{flex:1;font-size:16px;padding:8px 0}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -1034,7 +1036,9 @@ function act(s, cid, a) {
     if (a.k === 'pick') {
       if (!p) return 'Bạn không ở trong phòng.';
       if (a.char && !CH[a.char]) return 'Nhân vật lạ.';
-      if (a.char && s.players.some(q => q.id !== cid && q.char === a.char)) return 'Nhân vật đã có người chọn.';
+      const holder = a.char && s.players.find(q => q.id !== cid && q.char === a.char);
+      if (holder && holder.bot) { const fr = CHARS.find(c => c.id !== a.char && !s.players.some(q => q.char === c.id)) || (p.char && CH[p.char]); if (fr) { holder.char = fr.id; holder.name = fr.name; } else return 'Nhân vật đã có người chọn.'; }
+      else if (holder) return 'Nhân vật đã có người chọn.';
       p.char = a.char || null; p.trait = a.trait ? 1 : 0; return null;
     }
     if (a.k === 'start') {
@@ -1043,6 +1047,16 @@ function act(s, cid, a) {
       if (s.players.some(q => !q.char)) return 'Còn người chưa chọn nhân vật.';
       startGame(s); return null;
     }
+    if (a.k === 'addbot') {
+      if (cid !== s.host) return 'Chỉ chủ phòng mới thêm máy được.';
+      if (s.players.length >= 6) return 'Phòng đã đủ 6 người.';
+      const free = shuffle(CHARS.filter(c => !s.players.some(q => q.char === c.id)));
+      if (!free.length) return 'Hết nhân vật trống.';
+      let n = 1; while (P(s, 'b' + n)) n++;
+      s.players.push({ id: 'b' + n, name: free[0].name, char: free[0].id, trait: rnd(2), bot: true, diff: BOTDIFF[a.diff] ? a.diff : 'tb' });
+      return null;
+    }
+    if (a.k === 'botdiff') { const b = P(s, a.id); if (cid !== s.host || !b || !b.bot) return 'Không được phép.'; b.diff = BOTDIFF[a.diff] ? a.diff : 'tb'; return null; }
     if (a.k === 'kick') { if (cid !== s.host || a.id === s.host) return 'Không được phép.'; s.players = s.players.filter(q => q.id !== a.id); return null; }
     return 'Ván chưa bắt đầu.';
   }
@@ -1110,6 +1124,11 @@ function act(s, cid, a) {
 'use strict';
 /* ============ MÁY CHƠI (chế độ solo) ============ */
 const BOTSKIP = new Set(); // quái vật/nhân vật đã xong việc trong lượt này
+// Độ khó: err = xác suất máy làm một bước "ngớ ngẩn" (đi lung tung, chọn sai cách xử lý, bỏ lỡ cơ hội)
+const BOTDIFF = { de: { err: .45, label: 'Dễ' }, tb: { err: .18, label: 'Trung bình' }, kho: { err: 0, label: 'Khó' } };
+const bdiff = c => BOTDIFF[c.diff] || BOTDIFF.kho;
+const oops = c => Math.random() < bdiff(c).err;
+function randStep(s, u, allowNew, mid) { const nb = botNbrs(s, u.f, u.x, u.y, allowNew); return nb.length ? stepAct(nb[rnd(nb.length)], mid) : null; }
 
 function botNbrs(s, f, x, y, allowNew) {
   const t = tileAt(s, f, x, y), out = [];
@@ -1150,7 +1169,7 @@ const heroAt = (s, n) => !n.isNew && s.players.some(p => p.alive && p.side === '
 function botPlayerStep(s, c) {
   const h = s.haunt ? HA[s.haunt.id] : null;
   // 1. Hồi phục khi yếu
-  if (s.haunt) for (const id of c.items) { const u = IT[id].use; if (u && STATS.some(st => u[st] > 0 && c.stats[st] <= 2)) return { k: 'use', item: id }; }
+  if (s.haunt && !oops(c)) for (const id of c.items) { const u = IT[id].use; if (u && STATS.some(st => u[st] > 0 && c.stats[st] <= 2)) return { k: 'use', item: id }; }
   // 2. Tấn công
   if (s.haunt && !c.attacked) {
     const en = enemiesOf(s, c, false);
@@ -1160,7 +1179,7 @@ function botPlayerStep(s, c) {
       const mine = c.stats[st] + atkBonus(c);
       const val = e => e.t === 'm' ? e.u.might : e.u.stats[st];
       const tgt = en.slice().sort((a, b) => val(a) - val(b))[0];
-      if (c.side === 'traitor' || mine >= val(tgt) - 1) return { k: 'attack', tgt: { t: tgt.t, id: tgt.id } };
+      if (!oops(c) && (c.side === 'traitor' || mine >= val(tgt) - 1)) return { k: 'attack', tgt: { t: tgt.t, id: tgt.id } };
     }
   }
   // 3. Nhiệm vụ
@@ -1169,8 +1188,9 @@ function botPlayerStep(s, c) {
   const doneHere = r => c.side === 'hero' && spec && spreadTask(spec) && (s.haunt.done || []).includes(r);
   const okRoom = n => tileOk(s, n, spec.rooms) && !doneHere(n.f + ',' + n.x + ',' + n.y);
   const okHere = spec && roomOk(spec.rooms, here.id, c.f) && !doneHere(c.f + ',' + c.x + ',' + c.y);
-  if (spec && !c.tasked && okHere) return { k: 'task' };
+  if (spec && !c.tasked && okHere && !oops(c)) return { k: 'task' };
   if (c.moveLeft < 1) return null;
+  if (oops(c)) return randStep(s, c, true);
   // 4. Di chuyển
   let path = null;
   if (!s.haunt) path = botPath(s, c, n => n.isNew, true);
@@ -1187,7 +1207,8 @@ function botPlayerStep(s, c) {
   }
   return path ? stepAct(path.step) : null;
 }
-function botMonsterStep(s, m) {
+function botMonsterStep(s, m, c) {
+  if (c && m.moveLeft > 0 && oops(c)) { const r = randStep(s, m, false, m.id); if (r) return r; }
   if (!m.attacked) { const en = enemiesOf(s, m, true); if (en.length) return { k: 'attack', mid: m.id, tgt: { t: en[0].t, id: en[0].id } }; }
   if (m.moveLeft < 1) return null;
   if (enemiesOf(s, m, true).length) return null;
@@ -1199,12 +1220,13 @@ function botAction(s) {
   const c = cur(s);
   if (s.pending && s.pending.pid === c.id) {
     const ev = EV[s.pending.ev], eb = ab(c, 'evt');
+    const ops = evOpts(ev); if (ops.length > 1 && oops(c)) return { k: 'roll', stat: ops[rnd(ops.length)][0] };
     const best = evOpts(ev).map(x => x[0]).sort((x, y) => (c.stats[y] + (eb && eb.stat === y ? 1 : 0)) - (c.stats[x] + (eb && eb.stat === x ? 1 : 0)))[0];
     return { k: 'roll', stat: best };
   }
   if (!BOTSKIP.has('me')) { const a = botPlayerStep(s, c); if (a) return a; BOTSKIP.add('me'); }
   if (s.haunt && c.id === s.haunt.traitor) {
-    for (const m of s.monsters) { if (BOTSKIP.has(m.id)) continue; const a = botMonsterStep(s, m); if (a) return a; BOTSKIP.add(m.id); }
+    for (const m of s.monsters) { if (BOTSKIP.has(m.id)) continue; const a = botMonsterStep(s, m, c); if (a) return a; BOTSKIP.add(m.id); }
   }
   return { k: 'end' };
 }
@@ -1528,7 +1550,7 @@ const ppic = (p, cls) => pic(p.char + (p.trait || 0), cls);
 function toast(t) { ui.toast = t; clearTimeout(ui.toastT); ui.toastT = setTimeout(() => { ui.toast = ''; renderToast(); }, 3500); renderToast(); }
 function renderToast() { const el = document.getElementById('toast'); if (el) { el.textContent = ui.toast; el.style.display = ui.toast ? 'block' : 'none'; } }
 const me = () => !S || !S.players || S.phase === 'lobby' ? null : ui.mode === 'local' ? cur(S) : ui.mode === 'solo' ? P(S, 'p0') : P(S, myCid);
-const myTurn = () => S && S.phase === 'playing' && (ui.mode === 'local' || cur(S).id === (ui.mode === 'solo' ? 'p0' : myCid));
+const myTurn = () => S && S.phase === 'playing' && (ui.mode === 'local' ? !cur(S).bot : cur(S).id === (ui.mode === 'solo' ? 'p0' : myCid));
 const diceHTML = d => `<div class="dice">${d.map((v, i) => `<span class="die" style="animation-delay:${i * 60}ms">${v === 0 ? '' : v === 1 ? '●' : '●●'}</span>`).join('') || '<i>không có xúc xắc</i>'}</div>`;
 const nl = t => esc(t).replace(/\n/g, '<br>');
 
@@ -1646,13 +1668,15 @@ function charSheetHTML() {
         <button class="btn" ${cs.attr}="${c.id}:${i}">${cs.cur === i ? '✓ Đang chọn' : 'Chọn'}</button></div></div>`).join('')}</div>
   </div></div>`;
 }
+const diffBtns = (cur, act, extra) => `<span class="dsel">${Object.entries(BOTDIFF).map(([k, d]) => `<button class="btn sm ${cur === k ? '' : 'ghost'}" data-a="${act}" data-d="${k}" ${extra || ''}>${d.label}</button>`).join('')}</span>`;
 function localSetupHTML() {
   const L = ui.localNames;
   const taken = L.map(x => x.char).filter(Boolean);
   return `<div class="home ${isWide() ? 'lsw' : ''}"><h2 class="title sm">Chơi chung 1 máy</h2>
-  ${L.map((x, i) => `<div class="card"><div class="row"><input data-ln="${i}" maxlength="16" value="${esc(x.name)}" placeholder="Tên người chơi ${i + 1}"><button class="btn ghost sm" data-a="lrm" data-i="${i}">✕</button></div>
+  ${L.map((x, i) => x.bot ? `<div class="card botrow"><div class="row"><b class="bname2">🤖 Máy ${i + 1}</b><button class="btn ghost sm" data-a="lrm" data-i="${i}">✕</button></div>
+    <div class="small" style="margin:6px 0">Độ khó: ${diffBtns(x.diff, 'ldiff', `data-i="${i}"`)} · nhân vật ngẫu nhiên lúc bắt đầu</div></div>` : `<div class="card"><div class="row"><input data-ln="${i}" maxlength="16" value="${esc(x.name)}" placeholder="Tên người chơi ${i + 1}"><button class="btn ghost sm" data-a="lrm" data-i="${i}">✕</button></div>
     <div class="small" style="margin-top:8px">${x.char ? `Đã chọn: <b>${esc(CH[x.char].name)}</b>, ${esc(CH[x.char].traits[x.trait].title)}` : 'Chạm vào một nhân vật để chọn'}</div>${charPicker(x, taken, 'data-lc' + i)}</div>`).join('')}
-  ${L.length < 6 ? '<button class="btn alt" data-a="ladd">+ Thêm người chơi</button>' : ''}
+  ${L.length < 6 ? `<div class="row"><button class="btn alt" data-a="ladd">+ Thêm người chơi</button><button class="btn alt" data-a="laddbot">🤖 + Thêm máy</button></div>` : ''}
   <button class="btn" data-a="lstart">Bước vào biệt thự</button>
   <button class="btn ghost" data-a="home">← Quay lại</button>
   </div>`;
@@ -1663,6 +1687,7 @@ function soloSetupHTML() {
   return `<div class="home ${W ? 'tw2' : ''}"><h2 class="title sm">Chơi solo</h2>${W ? '<div class="t2"><div class="t2l">' : ''}
   <div class="card"><div class="sect">Số bạn đồng hành do máy điều khiển</div>
     <div class="row">${[2, 3, 4, 5].map(n => `<button class="btn ${o.bots === n ? '' : 'ghost'}" data-a="sbots" data-n="${n}">${n}</button>`).join('')}</div>
+    <div class="sect">Độ khó của máy</div><div class="row">${Object.entries(BOTDIFF).map(([k, d]) => `<button class="btn ${(o.diff || 'tb') === k ? '' : 'ghost'}" data-a="sdiff" data-d="${k}">${d.label}</button>`).join('')}</div>
     <p class="small">Máy sẽ cùng bạn khám phá biệt thự. Khi ngôi nhà thức giấc, kẻ phản bội có thể là một người máy, hoặc chính bạn.</p></div>
   ${W ? `<button class="btn" data-a="sstart">Bước vào biệt thự</button><button class="btn ghost" data-a="home">← Quay lại</button></div><div class="t2r">` : ''}
   <div class="card"><div class="sect">Nhân vật của bạn</div>${charPicker(o.char ? o : null, [], 'data-solo')}</div>
@@ -1672,7 +1697,7 @@ function soloSetupHTML() {
 function lobbyHTML() {
   const isHost = ui.mode === 'host';
   const meP = P(S, myCid);
-  const taken = S.players.map(p => p.char).filter(Boolean);
+  const taken = S.players.filter(p => !p.bot).map(p => p.char).filter(Boolean);
   const link = location.protocol.startsWith('http') ? location.href.split('?')[0] + '?room=' + ui.code : '';
   const online = new Set(S.online || []);
   const W = isWide();
@@ -1684,8 +1709,10 @@ function lobbyHTML() {
     ${ui.net ? `<div class="warn">${esc(ui.net)}</div>` : ''}
   </div>
   <div class="card"><div class="sect">Người chơi (${S.players.length}/6)</div>
-  ${S.players.map(p => `<div class="prow">${p.char ? ppic(p, 'lpic') : '<span class="dot" style="background:#555"></span>'}<b>${esc(p.name)}</b>${p.id === S.host ? ' 👑' : ''}${p.id === myCid ? ' (bạn)' : ''} <span class="small">· ${p.char ? esc(CH[p.char].name) + ', ' + esc(CH[p.char].traits[p.trait || 0].title) : 'đang chọn...'}</span> ${online.has(p.id) ? '' : '<span class="off">(mất kết nối)</span>'}
-   ${isHost && p.id !== S.host ? `<button class="btn ghost sm r" data-a="kick" data-id="${esc(p.id)}">Mời ra</button>` : ''}</div>`).join('')}
+  ${S.players.map(p => `<div class="prow">${p.char ? ppic(p, 'lpic') : '<span class="dot" style="background:#555"></span>'}<b>${esc(p.name)}</b>${p.bot ? ' 🤖' : ''}${p.id === S.host ? ' 👑' : ''}${p.id === myCid ? ' (bạn)' : ''} <span class="small">· ${p.char ? esc(CH[p.char].name) + ', ' + esc(CH[p.char].traits[p.trait || 0].title) : 'đang chọn...'}</span> ${p.bot || online.has(p.id) ? '' : '<span class="off">(mất kết nối)</span>'}
+   ${isHost && p.id !== S.host ? `<button class="btn ghost sm r" data-a="kick" data-id="${esc(p.id)}">${p.bot ? 'Bỏ máy' : 'Mời ra'}</button>` : ''}
+   ${p.bot ? `<div class="small" style="margin-top:6px">Độ khó: ${isHost ? diffBtns(p.diff, 'botdiff', `data-id="${esc(p.id)}"`) : '<b>' + esc((BOTDIFF[p.diff] || BOTDIFF.tb).label) + '</b>'}</div>` : ''}</div>`).join('')}
+  ${isHost && S.players.length < 6 ? `<div class="sect">🤖 Thêm máy chơi cùng (khi thiếu người)</div><div class="row">${Object.entries(BOTDIFF).map(([k, d]) => `<button class="btn alt sm" data-a="addbot" data-d="${k}">+ Máy ${d.label}</button>`).join('')}</div><p class="small">Bạn bè vào sau vẫn chọn được nhân vật của máy, máy sẽ tự đổi sang nhân vật khác.</p>` : ''}
   </div>
   ${W ? '' : pickC}
   ${isHost ? `<button class="btn" data-a="start">Bắt đầu (${S.players.length} người)</button>` : '<div class="center small">Chờ chủ phòng bắt đầu...</div>'}
@@ -1818,14 +1845,14 @@ function gameHTML() {
     btns.push(`<button class="btn endturn" data-a="end">Kết thúc lượt ➜</button>`);
     out += `<div class="btns">${btns.join('')}</div></div>`;
   } else if (S.phase === 'playing') {
-    out += `<div class="panel wait">${c.bot ? '🤖' : '⏳'} ${c.bot ? `<b>${esc(c.name)}</b> đang hành động...` : `Đang chờ <b>${esc(c.name)}</b> hành động...`}${c.bot && ui.mode === 'solo' ? '<button class="btn ghost sm" data-a="botfast">' + (ui.botFast ? '🐢 Chậm lại' : '⏩ Tua nhanh') + '</button>' : ''}</div>`;
+    out += `<div class="panel wait">${c.bot ? '🤖' : '⏳'} ${c.bot ? `<b>${esc(c.name)}</b> đang hành động...` : `Đang chờ <b>${esc(c.name)}</b> hành động...`}${c.bot && isLoc() ? '<button class="btn ghost sm" data-a="botfast">' + (ui.botFast ? '🐢 Chậm lại' : '⏩ Tua nhanh') + '</button>' : ''}</div>`;
   } else {
     out += `<div class="panel center"><h3 class="title sm">${S.winner === 'hero' ? '🛡️ Phe người sống thắng!' : '😈 Kẻ phản bội thắng!'}</h3>${ui.mode !== 'client' ? '<button class="btn" data-a="again">Chơi ván mới (cùng nhóm)</button>' : '<div class="small">Chờ chủ phòng mở ván mới.</div>'}</div>`;
   }
   const i4 = out.length;
   out += `<div class="players">${S.order.map(id => {
     const p = P(S, id), t = TR(p);
-    const off = !isLoc() && !(S.online || []).includes(p.id);
+    const off = !isLoc() && !p.bot && !(S.online || []).includes(p.id);
     return `<div class="pcard ${p.id === c.id ? 'now' : ''} ${p.alive ? '' : 'dead'}" style="--c:${CH[p.char].color}">
       <div class="phead">${ppic(p, 'cpic')}<div><b>${esc(p.name)}</b>${p.id === (me() || {}).id && ui.mode !== 'local' ? ' (bạn)' : ''}${p.bot ? ' 🤖' : ''} ${p.side === 'traitor' ? '😈' : p.side === 'hero' ? '🛡️' : ''} ${p.alive ? '' : '💀'} ${off ? '<span class="off">⚠ mất kết nối</span>' : ''}<br><small>${esc(CH[p.char].name)}, ${esc(t.title)} · ${FL[p.f]}</small></div></div>
       <div class="stats">${statLine(p)}</div>
@@ -1908,18 +1935,26 @@ document.addEventListener('click', e => {
       const others = shuffle(CHARS.filter(c => c.id !== o.char)).slice(0, o.bots);
       ui.mode = 'solo'; ui.code = ''; ui.sel = 'me'; ui.floor = null; ui.lastSeq = 0; ui.lastFx = 0;
       S = newLobby('p0', myName);
-      S.players = [{ id: 'p0', name: myName, char: o.char, trait: o.trait }].concat(others.map((c, i) => ({ id: 'b' + (i + 1), name: c.name, char: c.id, trait: rnd(2), bot: true })));
+      S.players = [{ id: 'p0', name: myName, char: o.char, trait: o.trait }].concat(others.map((c, i) => ({ id: 'b' + (i + 1), name: c.name, char: c.id, trait: rnd(2), bot: true, diff: o.diff || 'tb' })));
       startGame(S); ui.screen = 'game'; save(); render(); break;
     }
+    case 'sdiff': ui.solo.diff = el.dataset.d; render(); break;
+    case 'laddbot': if (ui.localNames.length < 6) ui.localNames.push({ name: '', char: null, trait: 0, bot: true, diff: 'tb' }); render(); break;
+    case 'ldiff': ui.localNames[+el.dataset.i].diff = el.dataset.d; render(); break;
+    case 'addbot': send({ k: 'addbot', diff: el.dataset.d }); break;
+    case 'botdiff': send({ k: 'botdiff', id: el.dataset.id, diff: el.dataset.d }); break;
     case 'botfast': ui.botFast = !ui.botFast; render(); break;
     case 'ladd': if (ui.localNames.length < 6) ui.localNames.push({ name: '', char: null, trait: 0 }); render(); break;
     case 'lrm': ui.localNames.splice(+el.dataset.i, 1); render(); break;
     case 'lstart': {
       const L = ui.localNames.map((x, i) => ({ ...x, name: x.name.trim() || 'Người ' + (i + 1) }));
       if (L.length < 2) return toast('Cần ít nhất 2 người.');
-      if (L.some(x => !x.char)) return toast('Mỗi người hãy chọn 1 nhân vật.');
+      if (!L.some(x => !x.bot)) return toast('Cần ít nhất 1 người thật.');
+      if (L.some(x => !x.bot && !x.char)) return toast('Mỗi người hãy chọn 1 nhân vật.');
+      const freeC = shuffle(CHARS.filter(c => !L.some(x => x.char === c.id)));
+      L.forEach(x => { if (x.bot) { const c = freeC.shift(); x.char = c.id; x.trait = rnd(2); x.name = c.name; } });
       ui.mode = 'local'; ui.code = ''; ui.sel = 'me'; ui.floor = null;
-      S = newLobby('p0', L[0].name); S.players = L.map((x, i) => ({ id: 'p' + i, name: x.name, char: x.char, trait: x.trait }));
+      S = newLobby('p0', L[0].name); S.players = L.map((x, i) => ({ id: (x.bot ? 'b' : 'p') + i, name: x.name, char: x.char, trait: x.trait, ...(x.bot ? { bot: true, diff: x.diff } : {}) }));
       ui.lastSeq = 0; ui.lastFx = 0;
       startGame(S); ui.screen = 'game'; save(); render(); break;
     }
@@ -1959,7 +1994,7 @@ document.addEventListener('click', e => {
     case 'logmore': ui.logOpen = !ui.logOpen; render(); break;
     case 'chat': { const i = document.getElementById('chatin'); if (i && i.value.trim()) { sendChat(i.value.trim()); i.value = ''; } break; }
     case 'again': {
-      const players = S.players.map(p => ({ id: p.id, name: p.name, char: p.char, trait: p.trait, bot: p.bot }));
+      const players = S.players.map(p => ({ id: p.id, name: p.name, char: p.char, trait: p.trait, bot: p.bot, diff: p.diff }));
       S = { v: 2, phase: 'lobby', host: isLoc() ? 'p0' : myCid, players, seq: S.seq, popups: [], log: [], online: S.online, fx: [], fxs: S.fxs };
       ui.floor = null; ui.sel = 'me';
       if (isLoc()) { startGame(S); save(); render(); } else { broadcast(); render(); }
@@ -1983,7 +2018,7 @@ window.addEventListener('beforeunload', e => { if (ui.mode === 'host' && S && S.
 /* ============ ĐIỀU KHIỂN MÁY (solo) ============ */
 let botTurnSeen = -1, botSteps = 0, botBusy = false, botLast = 0;
 function botTick() {
-  if (ui.mode !== 'solo' || !S || S.phase !== 'playing' || ui.screen !== 'game' || botBusy) return;
+  if (!['solo', 'host', 'local'].includes(ui.mode) || !S || S.phase !== 'playing' || ui.screen !== 'game' || botBusy) return;
   const c = cur(S);
   if (!c.bot) return;
   if (!ui.botFast && S.popups.some(x => x.seq > ui.lastSeq)) return; // chờ người chơi đọc thẻ
@@ -2000,14 +2035,14 @@ function botTick() {
       const big = S.popups.find(x => x.seq > ui.lastSeq && ['haunt', 'win', 'death'].includes(x.kind));
       if (big) { ui.lastSeq = big.seq - 1; ui.botFast = false; } else ui.lastSeq = S.seq;
     }
-    save(); render();
+    broadcast(); render();
   } finally { botBusy = false; }
 }
 setInterval(botTick, 260);
 
 /* ============ THẺ KỂ CHUYỆN: chữ chạy theo giọng, chạm để bỏ qua, tự đổ xúc xắc ============ */
 const POP = { seq: 0, p: null, tw: null, twT: 0, rolling: false };
-const myId = () => !S || S.phase !== 'playing' ? null : ui.mode === 'local' ? cur(S).id : ui.mode === 'solo' ? 'p0' : myCid;
+const myId = () => !S || S.phase !== 'playing' ? null : ui.mode === 'local' ? (cur(S).bot ? null : cur(S).id) : ui.mode === 'solo' ? 'p0' : myCid;
 function nextPopup() {
   if (!S || !S.popups) return null;
   for (const p of S.popups) {
@@ -2075,7 +2110,7 @@ function afterBody(p) {
     const needTap = own && !p.rolled && (p.kind === 'task' || p.kind === 'omen');
     const box = document.getElementById('pw-dice');
     if (p.duel) box.innerHTML = p.duel.map((d, k) => `<div class="duelrow"><b>${esc(d.n)}</b>${cubesHTML(d.dice, 'dr' + k)}<span class="dtot" id="dt${k}"></span></div>`).join('');
-    else box.innerHTML = cubesHTML(p.dice, 'd0') + `<div class="dtot big" id="dt0"></div>`;
+    else box.innerHTML = cubesHTML(p.dice, 'd0') + `<div class="dtot dbig" id="dt0"></div>`;
     if (needTap) { box.insertAdjacentHTML('beforeend', `<div class="tapdice" data-a="proll">👆 Chạm vào xúc xắc để đổ</div>`); box.querySelectorAll('.cube').forEach(c => c.setAttribute('data-a', 'proll')); }
     else setTimeout(() => tumbleAll(p), p.rolled ? 60 : 250);
     return;
