@@ -1386,7 +1386,9 @@ const isLoc = () => ui.mode === 'local' || ui.mode === 'solo';
 const ui = { v3d: localStorage.getItem('bthma_v3d') !== '0', solo: { char: null, trait: 0, bots: 3 }, screen: 'home', mode: null, code: '', sel: 'me', floor: null, lastSeq: 0, lastFx: 0, showSecret: false, net: '', toast: '', toastT: 0, modal: null, lastTurnKey: '', localNames: [], logOpen: false, chat: [], lastFollow: '' };
 const NET = { peer: null, conns: new Map(), hostConn: null };
 function randCode() { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[rnd(a.length)]; return s; }
-const PEER_OPTS = { debug: 0, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
+// Máy chủ chuyển tiếp (TURN): điền thông tin từ Metered để chơi được qua 4G / mạng chặn P2P
+const TURN_ICE = [{ urls: 'stun:stun.relay.metered.ca:80' },{ urls: 'turn:standard.relay.metered.ca:80', username: '2674b55b8d157465dfd5617f', credential: 'mZ0SWdAEN+8y8mjH' },{ urls: 'turn:standard.relay.metered.ca:80?transport=tcp', username: '2674b55b8d157465dfd5617f', credential: 'mZ0SWdAEN+8y8mjH' },{ urls: 'turn:standard.relay.metered.ca:443', username: '2674b55b8d157465dfd5617f', credential: 'mZ0SWdAEN+8y8mjH' },{ urls: 'turns:standard.relay.metered.ca:443?transport=tcp', username: '2674b55b8d157465dfd5617f', credential: 'mZ0SWdAEN+8y8mjH' }];
+const PEER_OPTS = { debug: 0, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }, ...TURN_ICE] } };
 
 function save() { if (ui.mode === 'host' || isLoc()) { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ mode: ui.mode, code: ui.code, s: S, t: Date.now() })); } catch (e) {} } }
 function broadcast() {
@@ -1457,11 +1459,16 @@ function joinRoom(name, code) {
   ui.mode = 'client'; ui.code = code; ui.net = 'Đang kết nối tới phòng ' + code.toUpperCase() + '...'; ui.screen = 'game'; S = null; render();
   localStorage.setItem('bthma_lastjoin', JSON.stringify({ name, code }));
   const peer = new Peer(PEER_OPTS); NET.peer = peer;
-  const timer = setTimeout(() => { if (!S) { ui.net = 'Không kết nối được. Kiểm tra lại mã phòng, hoặc mạng đang chặn kết nối P2P (thử Wi-Fi khác hoặc 4G).'; render(); } }, 15000);
+  const st = { sig: false, missing: false, found: false };
+  const timer = setTimeout(() => { if (!S) {
+    ui.net = !st.sig ? 'Không kết nối được máy chủ tìm phòng. Mạng đang chặn (thử đổi Wi-Fi hoặc 4G), rồi bấm Về trang đầu và vào lại.'
+      : st.missing && !st.found ? 'Không tìm thấy phòng ' + code.toUpperCase() + '. Kiểm tra lại mã, và chủ phòng phải đang mở game (không khóa màn hình, không chuyển app).'
+      : 'Đã thấy phòng nhưng hai máy không nối được với nhau: mạng (thường là 4G hoặc mạng công ty) chặn kết nối trực tiếp. Thử cho cả hai dùng chung một Wi-Fi.';
+    render(); } }, 20000);
   const connect = () => {
     const conn = peer.connect(PREFIX + code, { reliable: true });
     NET.hostConn = conn;
-    conn.on('open', () => { ui.net = ''; conn.send({ t: 'hello', cid: myCid, name }); render(); });
+    conn.on('open', () => { st.found = true; ui.net = ''; conn.send({ t: 'hello', cid: myCid, name }); render(); });
     conn.on('data', d => {
       if (d.t === 'state') { clearTimeout(timer); const first = !S; S = d.s; if (first) skipOldFx(); render(); }
       else if (d.t === 'err') toast(d.msg);
@@ -1469,9 +1476,9 @@ function joinRoom(name, code) {
     });
     conn.on('close', () => { ui.net = 'Mất kết nối với chủ phòng. Đang thử lại...'; render(); setTimeout(() => { if (!peer.destroyed) connect(); }, 3000); });
   };
-  peer.on('open', connect);
+  peer.on('open', () => { st.sig = true; connect(); });
   peer.on('error', e => {
-    if (e.type === 'peer-unavailable') { ui.net = 'Không tìm thấy phòng ' + code.toUpperCase() + '. Chủ phòng đã mở game chưa? Đang thử lại...'; render(); setTimeout(() => { if (!peer.destroyed) connect(); }, 4000); return; }
+    if (e.type === 'peer-unavailable') { st.missing = true; ui.net = 'Không tìm thấy phòng ' + code.toUpperCase() + '. Chủ phòng đã mở game chưa? Đang thử lại...'; render(); setTimeout(() => { if (!peer.destroyed) connect(); }, 4000); return; }
     ui.net = 'Lỗi mạng: ' + e.type; render();
   });
 }
