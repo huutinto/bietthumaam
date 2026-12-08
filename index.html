@@ -368,6 +368,13 @@ details summary{cursor:pointer;font-size:14px;color:var(--mu);padding:8px 0}
 }
 .dsel{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle}.dsel .btn{margin:0;padding:4px 10px;font-size:12.5px}
 .botrow{border-style:dashed}.bname2{flex:1;font-size:16px;padding:8px 0}
+#autoend{position:fixed;left:0;right:0;bottom:18px;display:flex;justify-content:center;z-index:45;pointer-events:none;padding:0 12px}
+.aeb{pointer-events:auto;width:100%;max-width:420px;background:linear-gradient(170deg,#2a0e18f5,#0f0609f5);border:1px solid #a0283e;border-radius:12px;padding:12px 14px;box-shadow:0 10px 40px #000,0 0 24px #ff1e3c44;animation:aepop .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes aepop{from{transform:translateY(30px) scale(.9);opacity:0}}
+.aet{font-weight:700;font-size:15px;color:#f5dfe5}.aes{font-size:13px;color:var(--mu);margin:2px 0 8px}.aes b{color:#ffd7a8}
+.aebar{height:5px;border-radius:3px;background:#ffffff14;overflow:hidden}.aebar i{display:block;height:100%;background:linear-gradient(90deg,#ff1e3c,#ffb35c);animation:aebar 5s linear forwards}
+@keyframes aebar{from{width:100%}to{width:0}}
+.aebtns{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:10px}.aebtns .btn{margin:0}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -1582,7 +1589,7 @@ function render() {
     const r = b.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) b.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
-  syncCarousels(); runFx(); updateAtmos(); updatePopup();
+  syncCarousels(); runFx(); updateAtmos(); updatePopup(); autoEndCheck();
 }
 function centerBoard() {
   const b = document.getElementById('board'); const t = b && b.querySelector('.focus');
@@ -1977,7 +1984,8 @@ document.addEventListener('click', e => {
     case 'attack': send({ k: 'attack', mid, tgt: { t: el.dataset.t, id: el.dataset.id } }); break;
     case 'task': send({ k: 'task' }); break;
     case 'use': send({ k: 'use', item: el.dataset.item }); break;
-    case 'end': ui.sel = 'me'; ui.showSecret = false; ui.floor = null; send({ k: 'end' }); break;
+    case 'aestay': AE.dismissed = AE.key; autoEndCheck(); break;
+    case 'end': AE.dismissed = null; ui.sel = 'me'; ui.showSecret = false; ui.floor = null; send({ k: 'end' }); break;
     case 'okpop': ui.lastSeq = +el.dataset.seq; voiceStop(); render(); break;
     case 'pchoose': { const o = POP.p.opts.find(x => x.st === el.dataset.st); showRollDice(o); break; }
     case 'proll': doRoll(); break;
@@ -2166,6 +2174,40 @@ document.addEventListener('click', e => {
   if (POP.tw && !e.target.closest('button')) { twFinish(); voiceStop(); e.stopPropagation(); }
 }, true);
 
+/* ===== Hết việc để làm: nhắc kết thúc lượt, 5 giây sau tự kết thúc ===== */
+function turnDone() {
+  if (!myTurn() || S.pending) return false;
+  const c = cur(S), h = S.haunt ? HA[S.haunt.id] : null;
+  if (!c.alive) return false;
+  const units = [{ u: c, mon: false }].concat(h && c.id === S.haunt.traitor ? S.monsters.map(m => ({ u: m, mon: true })) : []);
+  for (const { u, mon } of units) {
+    if (S.haunt && !u.attacked && enemiesOf(S, u, mon).length) return false;
+    if (u.moveLeft > 0 && botNbrs(S, u.f, u.x, u.y, !mon).length) return false;
+  }
+  if (h && !c.tasked) { const spec = taskOf(c.side === 'hero' ? h.hero : h.trt); if (spec && roomOk(spec.rooms, tileAt(S, c.f, c.x, c.y).id, c.f)) return false; }
+  return true;
+}
+const AE = { key: null, t: 0, dismissed: null };
+function autoEndCheck() {
+  let el = document.getElementById('autoend');
+  const ok = S && ui.screen === 'game' && S.phase === 'playing' && !nextPopup() && !ui.modal && !ui.charSheet && turnDone();
+  const key = ok ? S.turnNo + '|' + S.log.length + '|' + cur(S).id : null;
+  if (!ok || AE.dismissed === key) { clearTimeout(AE.t); AE.key = null; if (el) el.remove(); return; }
+  if (AE.key === key && el) return;
+  AE.key = key; clearTimeout(AE.t);
+  if (!el) { el = document.createElement('div'); el.id = 'autoend'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="aeb"><div class="aet">✋ Bạn đã hết việc để làm trong lượt này</div><div class="aes">Tự kết thúc lượt sau <b id="aen">5</b> giây</div>
+    <div class="aebar"><i></i></div><div class="aebtns"><button class="btn" data-a="end">Kết thúc lượt ➜</button><button class="btn ghost" data-a="aestay">Ở lại</button></div></div>`;
+  const t0 = Date.now();
+  const tick = () => {
+    if (AE.key !== key) return;
+    const left = 5 - Math.floor((Date.now() - t0) / 1000);
+    const n = document.getElementById('aen'); if (n) n.textContent = Math.max(0, left);
+    if (Date.now() - t0 >= 5000) { AE.key = null; el.remove(); if (myTurn()) { ui.sel = 'me'; ui.showSecret = false; ui.floor = null; send({ k: 'end' }); } return; }
+    AE.t = setTimeout(tick, 200);
+  };
+  tick();
+}
 function isWide() { return window.matchMedia('(min-width: 1024px)').matches; }
 try { window.matchMedia('(min-width: 1024px)').addEventListener('change', () => { ui.lastTurnKey = null; render(); }); } catch (e) {}
 render();
